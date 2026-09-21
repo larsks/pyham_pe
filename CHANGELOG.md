@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `Connection.abort()`, which abandons a connection, typically one that
+  is still being established, without waiting for the server to confirm that
+  it has been closed.
+
 ## [1.1.2] - 2025-07-20
 
 ### Fixed

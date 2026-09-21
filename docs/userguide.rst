@@ -497,6 +497,22 @@ Finally, when we are finished with the connection, we should close it.
 
     conn.close()
 
+Closing a connection is not complete until the server confirms it, which is
+reported by a call to the ``disconnected()`` method. This can take a long time
+for a connection that is still being established to a station that is not
+responding. If you would rather not wait, you can instead abandon the
+connection.
+
+.. code-block:: python
+
+    conn.abort()
+
+This asks the server to disconnect, but discards the connection immediately.
+The ``disconnected()`` method will not be called, and you can open a new
+connection to the same station straight away. Be aware that a server may still
+report the old disconnection later, and if a new connection to the same station
+has been opened by then, that report will be applied to the new connection.
+
 As can be seen from the above, working with connections using this higher
 level abstraction is noticeably simpler, and encapsulating our connection
 functionality within its own connection class provides a cleaner way of

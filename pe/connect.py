@@ -90,6 +90,7 @@ class Connection:
         self._incoming = incoming
         self._state = ConnectionState.DISCONNECTED
         self._engine = None
+        self._connection_map = None
         self._key = None
 
     def __init_subclass__(cls, **kwargs):
@@ -192,6 +193,49 @@ class Connection:
         Close the currently open connection.
         """
         self._state = ConnectionState.DISCONNECTING
+        self._send_disconnect()
+
+    def abort(self):
+        """
+        Abandon the connection without waiting for the server to confirm that
+        it has been closed.
+
+        This is intended for a connection attempt that the client no longer
+        wants to wait for, such as when the remote station is not responding.
+        Such an attempt can take many minutes to time out, and closing it in
+        the normal way (see :py:func:`close`) may take just as long, because
+        some servers keep trying to disconnect from the remote station until
+        their retries run out.
+
+        The server is asked to disconnect, but the connection is discarded
+        immediately, without waiting for the response. Its state becomes
+        ``DISCONNECTED``, and :py:func:`disconnected` is *not* called, since
+        the caller already knows that the connection has ended. Nothing
+        further will be delivered to this object, and a new connection between
+        the same stations may be opened straight away.
+
+        If the connection has already ended, or was already aborted, this does
+        nothing.
+
+        .. note::
+            A server may still report the disconnection later on, or never.
+            Because a connection is identified only by its port and callsigns,
+            a report that arrives after a new connection has been opened
+            between the same stations cannot be told apart from one for the
+            new connection, and will be treated as such.
+
+        :raises ValueError: if the source callsign has not been registered.
+            The connection is discarded regardless.
+        """
+        if self._key is None:
+            return
+        try:
+            self._send_disconnect()
+        finally:
+            self._connection_map.remove(self)
+            self._state = ConnectionState.DISCONNECTED
+
+    def _send_disconnect(self):
         if self.incoming:
             self._engine.disconnect(self._port, self._call_to, self._call_from)
         else:
@@ -302,6 +346,7 @@ class Connections:
             raise ConnectionClassNotFoundError()
         conn = Connection._connection_cls(port, call_from, call_to)
         conn._engine = self._engine
+        conn._connection_map = self._connection_map
         self._connection_map.add(conn)
         conn._state = ConnectionState.CONNECTING
         self._engine.connect(port, call_from, call_to, via)
@@ -331,6 +376,7 @@ class _ConnectionReceiveHandler(ReceiveHandler):
             conn = Connection._connection_cls(
                 port, call_from, call_to, incoming)
             conn._engine = self._engine  # Needed in connection object?
+            conn._connection_map = self._connection_map
             conn._key = self._connection_map.add(conn)
             conn._state = ConnectionState.CONNECTED
             conn.connected()
